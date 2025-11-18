@@ -4,6 +4,8 @@
 import { useState, useRef } from "react";
 import { FFmpeg } from "@ffmpeg/ffmpeg";
 import { fetchFile, toBlobURL } from "@ffmpeg/util";
+import { useChat } from "@ai-sdk/react";
+import ReactMarkdown from "react-markdown";
 
 export default function Home() {
   const [file, setFile] = useState<File | null>(null);
@@ -12,12 +14,18 @@ export default function Home() {
   const [error, setError] = useState("");
   const [convertingAudio, setConvertingAudio] = useState(false);
 
-  const ffmpegRef = useRef(new FFmpeg());
+  const ffmpegRef = useRef<FFmpeg | null>(null);
   const [ffmpegLoaded, setFfmpegLoaded] = useState(false);
 
-  // Cargar FFmpeg una sola vez
+  // Hook de streaming - versión correcta para AI SDK 5.0
+  const { messages, sendMessage, status } = useChat();
+
   const loadFFmpeg = async () => {
     if (ffmpegLoaded) return;
+
+    if (!ffmpegRef.current) {
+      ffmpegRef.current = new FFmpeg();
+    }
 
     const ffmpeg = ffmpegRef.current;
     const baseURL = "https://unpkg.com/@ffmpeg/core@0.12.6/dist/umd";
@@ -39,7 +47,7 @@ export default function Home() {
     setConvertingAudio(true);
 
     try {
-      const ffmpeg = ffmpegRef.current;
+      const ffmpeg = ffmpegRef.current!;
 
       // Escribir archivo input
       await ffmpeg.writeFile("input.opus", await fetchFile(inputFile));
@@ -81,7 +89,6 @@ export default function Home() {
     try {
       let audioToTranscribe = file;
 
-      // Si es .opus, convertir primero
       if (file.name.endsWith(".opus")) {
         console.log("Convirtiendo .opus a .mp3...");
         audioToTranscribe = await convertAudio(file);
@@ -110,21 +117,31 @@ export default function Home() {
     }
   };
 
+  const handleAnalyze = async () => {
+    if (!transcription) return;
+
+    // Enviar mensaje - API endpoint configurado en useChat
+    await sendMessage({
+      text: transcription,
+    });
+  };
+
+  // Obtener el último mensaje del asistente
+  const assistantMessage = messages.find((m: any) => m.role === "assistant");
+
   return (
     <main className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 p-8">
       <div className="max-w-2xl mx-auto">
         <div className="bg-white rounded-2xl shadow-xl p-8">
-          {/* Header */}
           <div className="text-center mb-8">
             <h1 className="text-4xl font-bold text-gray-800 mb-2">
-              🎤 Transcriptor de Audios
+              🎤 Transcriptor de Audios + AI
             </h1>
             <p className="text-gray-600">
-              Sube tu audio de WhatsApp y obtén la transcripción
+              Transcribe y analiza tus audios de WhatsApp con IA
             </p>
           </div>
 
-          {/* Upload Area */}
           <div className="space-y-6">
             <div className="border-2 border-dashed border-gray-300 rounded-xl p-8 text-center hover:border-indigo-500 transition-colors">
               <input
@@ -164,7 +181,6 @@ export default function Home() {
               </label>
             </div>
 
-            {/* Transcribe Button */}
             {file && (
               <button
                 onClick={handleTranscribe}
@@ -217,7 +233,6 @@ export default function Home() {
               </button>
             )}
 
-            {/* Error Message */}
             {error && (
               <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-xl">
                 <p className="font-medium">❌ Error</p>
@@ -225,31 +240,118 @@ export default function Home() {
               </div>
             )}
 
-            {/* Transcription Result */}
             {transcription && (
-              <div className="bg-green-50 border border-green-200 rounded-xl p-6">
-                <p className="font-medium text-green-800 mb-3">
-                  ✅ Transcripción:
-                </p>
-                <p className="text-gray-800 whitespace-pre-wrap leading-relaxed">
-                  {transcription}
-                </p>
+              <div className="space-y-4">
+                <div className="bg-green-50 border border-green-200 rounded-xl p-6">
+                  <p className="font-medium text-green-800 mb-3">
+                    ✅ Transcripción:
+                  </p>
+                  <p className="text-gray-800 whitespace-pre-wrap leading-relaxed">
+                    {transcription}
+                  </p>
+                  <button
+                    onClick={() => navigator.clipboard.writeText(transcription)}
+                    className="mt-4 text-sm text-indigo-600 hover:text-indigo-800 font-medium"
+                  >
+                    📋 Copiar transcripción
+                  </button>
+                </div>
+
                 <button
-                  onClick={() => navigator.clipboard.writeText(transcription)}
-                  className="mt-4 text-sm text-indigo-600 hover:text-indigo-800 font-medium"
+                  onClick={handleAnalyze}
+                  disabled={status === "streaming" || status === "submitted"}
+                  className="w-full bg-purple-600 text-white py-3 px-6 rounded-xl font-medium hover:bg-purple-700 disabled:bg-gray-400 disabled:cursor-not-allowed transition-colors"
                 >
-                  📋 Copiar al portapapeles
+                  {status === "streaming" || status === "submitted" ? (
+                    <span className="flex items-center justify-center space-x-2">
+                      <svg className="animate-spin h-5 w-5" viewBox="0 0 24 24">
+                        <circle
+                          className="opacity-25"
+                          cx="12"
+                          cy="12"
+                          r="10"
+                          stroke="currentColor"
+                          strokeWidth="4"
+                          fill="none"
+                        />
+                        <path
+                          className="opacity-75"
+                          fill="currentColor"
+                          d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+                        />
+                      </svg>
+                      <span>Analizando con IA...</span>
+                    </span>
+                  ) : (
+                    "🤖 Analizar con Claude"
+                  )}
+                </button>
+              </div>
+            )}
+
+            {/* Mostrar análisis con streaming */}
+            {assistantMessage && (
+              <div className="bg-purple-50 border border-purple-200 rounded-xl p-6">
+                <p className="font-medium text-purple-800 mb-3">
+                  🤖 Análisis de IA:
+                </p>
+                <div className="markdown-content">
+                  <ReactMarkdown>
+                    {assistantMessage.parts
+                      ?.filter((p: any) => p.type === "text")
+                      .map((p: any) => p.text)
+                      .join("") || ""}
+                  </ReactMarkdown>
+                </div>
+                <button
+                  onClick={() => {
+                    const text = assistantMessage.parts
+                      ?.filter((p: any) => p.type === "text")
+                      .map((p: any) => p.text)
+                      .join("");
+                    if (text) navigator.clipboard.writeText(text);
+                  }}
+                  className="mt-4 text-sm text-purple-600 hover:text-purple-800 font-medium"
+                >
+                  📋 Copiar análisis
                 </button>
               </div>
             )}
           </div>
         </div>
 
-        {/* Info Footer */}
         <div className="mt-6 text-center text-sm text-gray-600">
-          <p>Powered by OpenAI Whisper + FFmpeg</p>
+          <p>Powered by OpenAI Whisper + Claude</p>
         </div>
       </div>
     </main>
   );
 }
+// Convertir audio a formato compatible
+// const convertAudio = async (inputFile: File): Promise<File> => {
+//   await loadFFmpeg();
+//   setConvertingAudio(true);
+
+//   try {
+//     const ffmpeg = ffmpegRef.current;
+
+//     // Escribir archivo input
+//     await ffmpeg.writeFile("input.opus", await fetchFile(inputFile));
+
+//     // Convertir a mp3
+//     await ffmpeg.exec(["-i", "input.opus", "output.mp3"]);
+
+//     // Leer archivo output
+//     const data = await ffmpeg.readFile("output.mp3");
+
+//     // Asegurar que es Uint8Array y crear Blob
+//     const uint8Array = new Uint8Array(data as Uint8Array);
+//     const mp3Blob = new Blob([uint8Array], { type: "audio/mp3" });
+
+//     return new File([mp3Blob], inputFile.name.replace(/\.opus$/, ".mp3"), {
+//       type: "audio/mp3",
+//     });
+//   } finally {
+//     setConvertingAudio(false);
+//   }
+// };
