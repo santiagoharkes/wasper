@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "bot": "tsx bot/index.ts"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^2.0.45",
@@ -16,8 +17,12 @@
     "@ffmpeg/ffmpeg": "^0.12.15",
     "@ffmpeg/util": "^0.12.2",
     "@tailwindcss/typography": "^0.5.19",
+    "@types/node-telegram-bot-api": "^0.64.12",
     "ai": "^5.0.93",
+    "axios": "^1.13.2",
+    "dotenv": "^17.2.3",
     "next": "16.0.3",
+    "node-telegram-bot-api": "^0.66.0",
     "openai": "^6.9.1",
     "react": "19.2.0",
     "react-dom": "19.2.0",
@@ -31,6 +36,7 @@
     "eslint": "^9",
     "eslint-config-next": "16.0.3",
     "tailwindcss": "^4",
+    "tsx": "^4.20.6",
     "typescript": "^5"
   }
 }
